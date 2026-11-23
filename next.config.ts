@@ -9,6 +9,9 @@ const nextConfig: NextConfig = {
   output: "standalone",
   devIndicators: false,
   allowedDevOrigins: ['scems.in'],
+  experimental: {
+    agentUpgrade: "security",
+  },
   async headers() {
     return [
       {
