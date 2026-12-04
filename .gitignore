@@ -56,3 +56,6 @@ next-env.d.ts
 *.db-journal
 *.db-shm
 *.db-wal
+
+# setup status cache
+.setup-status-cache.json

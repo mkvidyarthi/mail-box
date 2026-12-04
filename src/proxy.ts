@@ -1,9 +1,56 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { AUTH_CONFIG } from "@/lib/auth";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "fs";
+import { join } from "path";
 
-// Cache setup status to avoid repeated database queries
-let setupStatusCache: { hasOwner: boolean; timestamp: number } | null = null;
-const SETUP_STATUS_CACHE_TTL = 5000; // 5 seconds
+// File-based cache that persists across server restarts
+const SETUP_STATUS_CACHE_FILE = join(process.cwd(), ".setup-status-cache.json");
+const SETUP_STATUS_CACHE_TTL = 60000; // 60 seconds - more aggressive caching to prevent refresh loops
+
+interface SetupStatusCache {
+  hasOwner: boolean;
+  timestamp: number;
+}
+
+function readSetupStatusCache(): SetupStatusCache | null {
+  try {
+    if (existsSync(SETUP_STATUS_CACHE_FILE)) {
+      const data = readFileSync(SETUP_STATUS_CACHE_FILE, "utf-8");
+      const cache = JSON.parse(data) as SetupStatusCache;
+      const now = Date.now();
+      if ((now - cache.timestamp) < SETUP_STATUS_CACHE_TTL) {
+        return cache;
+      }
+      // Cache expired, delete it
+      unlinkSync(SETUP_STATUS_CACHE_FILE);
+    }
+  } catch (error) {
+    // Ignore cache read errors
+  }
+  return null;
+}
+
+function writeSetupStatusCache(hasOwner: boolean): void {
+  try {
+    const cache: SetupStatusCache = {
+      hasOwner,
+      timestamp: Date.now(),
+    };
+    writeFileSync(SETUP_STATUS_CACHE_FILE, JSON.stringify(cache), "utf-8");
+  } catch (error) {
+    // Ignore cache write errors
+  }
+}
+
+function clearSetupStatusCache(): void {
+  try {
+    if (existsSync(SETUP_STATUS_CACHE_FILE)) {
+      unlinkSync(SETUP_STATUS_CACHE_FILE);
+    }
+  } catch (error) {
+    // Ignore cache deletion errors
+  }
+}
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -35,13 +82,18 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Clear cache when visiting setup page to allow fresh check
+  if (pathname === "/setup") {
+    clearSetupStatusCache();
+  }
+
   // 1. Check setup status via internal API endpoint (runs in Node.js runtime)
   let hasOwner = true;
-  const now = Date.now();
   
   // Use cached value if available and not expired
-  if (setupStatusCache && (now - setupStatusCache.timestamp) < SETUP_STATUS_CACHE_TTL) {
-    hasOwner = setupStatusCache.hasOwner;
+  const cachedStatus = readSetupStatusCache();
+  if (cachedStatus) {
+    hasOwner = cachedStatus.hasOwner;
   } else {
     try {
       // Use localhost for internal fetch to avoid SSL issues with tunnels
@@ -56,7 +108,7 @@ export async function proxy(request: NextRequest) {
         const body = await res.json();
         hasOwner = body.data?.hasOwner ?? true;
         // Update cache
-        setupStatusCache = { hasOwner, timestamp: now };
+        writeSetupStatusCache(hasOwner);
       }
     } catch (error) {
       console.error("Failed to query setup status in proxy:", error);

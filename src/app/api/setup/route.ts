@@ -3,6 +3,20 @@ import { apiError, apiSuccess } from "@/lib/api-response";
 import { UserRepository } from "@/repositories/user.repository";
 import { AuthService } from "@/services/auth.service";
 import { UserRegistrationSchema } from "@/types";
+import { existsSync, unlinkSync } from "fs";
+import { join } from "path";
+
+const SETUP_STATUS_CACHE_FILE = join(process.cwd(), ".setup-status-cache.json");
+
+function clearSetupStatusCache(): void {
+  try {
+    if (existsSync(SETUP_STATUS_CACHE_FILE)) {
+      unlinkSync(SETUP_STATUS_CACHE_FILE);
+    }
+  } catch (error) {
+    // Ignore cache deletion errors
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -23,6 +37,9 @@ export async function POST(req: NextRequest) {
     }
 
     const user = await AuthService.registerUser(parseResult.data);
+
+    // Clear the setup status cache since setup is now complete
+    clearSetupStatusCache();
 
     // Setup complete, user is OWNER
     return apiSuccess({ user }, 201);
