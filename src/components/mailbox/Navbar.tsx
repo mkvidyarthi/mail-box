@@ -95,7 +95,7 @@ export function Navbar() {
   }, []);
 
   // Fetch real unread notifications via TanStack Query
-  const { data: emailsData } = useEmailsQuery({ page: 1, limit: 100 });
+  const { data: emailsData } = useEmailsQuery({ page: 1 });
   const updateEmailMutation = useUpdateEmailMutation();
 
   const unreadEmails = isMounted

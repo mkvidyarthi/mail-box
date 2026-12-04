@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Icons } from "@/components/icons";
 import { Button } from "@/components/ui/Button";
 import { useLogoutMutation, useMeQuery } from "@/queries/useAuth";
-import { useDraftsQuery, useEmailsQuery } from "@/queries/useEmails";
+import { useMailboxAddressesQuery } from "@/queries/useMailboxAddresses";
 import { useAppStore } from "@/store/useAppStore";
 
 const SIDEBAR_ITEM_BASE = "w-full font-normal";
@@ -42,57 +42,29 @@ export function Sidebar() {
 
   const isInboxActive = pathname === "/";
   const isMailboxesActive = pathname === "/mailboxes";
-  const isTrashActive = pathname === "/trash";
   const isSettingsActive = pathname === "/settings";
   const isUsersActive = pathname === "/users";
 
-  // Fetch emails to count unread messages
-  const { data: emailsData } = useEmailsQuery({ page: 1, limit: 100 });
-  const unreadCount =
-    emailsData?.items.filter((email) => !email.isRead).length || 0;
-
-  // Fetch drafts to count draft messages
-  const { data: draftsData } = useDraftsQuery();
-  const draftsCount = draftsData?.length || 0;
+  // Fetch mailbox addresses to count active mailboxes with emails
+  const { data: mailboxesData } = useMailboxAddressesQuery();
+  const activeMailboxCount =
+    mailboxesData?.mailboxes.filter(
+      (mailbox) => mailbox.isActive && mailbox.emailCount && mailbox.emailCount > 0
+    ).length || 0;
 
   const navItems = [
     {
       label: t("inbox"),
       icon: Icons.Inbox,
-      count: unreadCount > 0 ? unreadCount : undefined,
       active: isInboxActive,
       href: "/",
     },
     {
       label: t("mailboxes"),
       icon: Icons.Mail,
+      count: activeMailboxCount > 0 ? activeMailboxCount : undefined,
       active: isMailboxesActive,
       href: "/mailboxes",
-    },
-    {
-      label: t("sent"),
-      icon: Icons.Sent,
-      active: pathname === "/sent",
-      href: "/sent",
-    },
-    {
-      label: t("drafts"),
-      icon: Icons.Drafts,
-      count: draftsCount > 0 ? draftsCount : undefined,
-      active: pathname === "/drafts",
-      href: "/drafts",
-    },
-    {
-      label: t("starred"),
-      icon: Icons.Star,
-      active: pathname === "/starred",
-      href: "/starred",
-    },
-    {
-      label: t("trash"),
-      icon: Icons.Trash,
-      active: isTrashActive,
-      href: "/trash",
     },
   ];
 
@@ -139,35 +111,6 @@ export function Sidebar() {
               aria-label={t("expand")}
             >
               <Icons.Menu className="w-4 h-4" />
-            </Button>
-          )}
-        </div>
-
-        {/* Compose Button */}
-        <div className={`${isSidebarCollapsed ? "px-2 py-2" : "px-3 py-2"}`}>
-          {isSidebarCollapsed ? (
-            <div className="group relative w-full">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => router.push("/compose")}
-                title="Compose"
-                className="w-full text-text-secondary hover:text-primary-text"
-              >
-                <Icons.Add className="w-5 h-5" />
-              </Button>
-              <span className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 scale-95 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-150 bg-accent text-background text-[11px] font-semibold px-2 py-0.5 rounded-md shadow-sm whitespace-nowrap z-50">
-                {t("compose")}
-              </span>
-            </div>
-          ) : (
-            <Button
-              variant="default"
-              onClick={() => router.push("/compose")}
-              className="w-full"
-            >
-              <Icons.Add className="w-4 h-4 shrink-0" />
-              <span>{t("compose")}</span>
             </Button>
           )}
         </div>
@@ -386,20 +329,6 @@ export function Sidebar() {
 
         {/* Mobile Nav */}
         <nav className="flex-1 px-2 py-2 space-y-1 overflow-y-auto">
-          {/* Mobile Compose Button */}
-          <div className="pb-2">
-            <Button
-              variant="default"
-              onClick={() => {
-                router.push("/compose");
-                setMobileMenuOpen(false);
-              }}
-              className="w-full justify-center"
-            >
-              <Icons.Add className="w-4 h-4 shrink-0" />
-              <span>{t("compose")}</span>
-            </Button>
-          </div>
           {navItems.map((item) => {
             const Icon = item.icon;
             return (

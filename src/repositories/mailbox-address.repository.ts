@@ -22,6 +22,13 @@ export const MailboxAddressRepository = {
     return prisma.mailboxAddress.findMany({
       where: includeInactive ? {} : { isActive: true },
       orderBy: { createdAt: "asc" },
+      include: {
+        _count: {
+          select: {
+            emails: true,
+          },
+        },
+      },
     });
   },
 

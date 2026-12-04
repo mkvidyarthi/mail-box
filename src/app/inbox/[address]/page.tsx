@@ -314,7 +314,7 @@ const groupedEmailEntries = Object.entries(groupedEmails).sort(([, emailsA], [, 
           <div className="w-[400px] lg:w-[450px] bg-surface border border-border rounded-lg overflow-hidden flex flex-col shrink-0">
             <div className="p-3 border-b border-border bg-surface shrink-0">
               <h2 className="text-sm font-semibold text-text-primary">
-                Inbox (0)
+                Inbox ({data.total})
               </h2>
             </div>
             <div className="flex-1 flex items-center justify-center text-text-secondary">
@@ -361,7 +361,7 @@ const groupedEmailEntries = Object.entries(groupedEmails).sort(([, emailsA], [, 
           <div className="w-[400px] lg:w-[450px] bg-surface border border-border rounded-lg overflow-hidden flex flex-col shrink-0">
             <div className="p-3 border-b border-border bg-surface shrink-0">
               <h2 className="text-sm font-semibold text-text-primary">
-                Inbox ({data.emails.length})
+                Inbox ({data.total})
               </h2>
             </div>
 
@@ -586,7 +586,7 @@ const groupedEmailEntries = Object.entries(groupedEmails).sort(([, emailsA], [, 
                   </h2>
 
                   <p className="text-xs text-text-secondary">
-                    {data.emails.length} emails
+                    {data.total} emails
                   </p>
                 </div>
 

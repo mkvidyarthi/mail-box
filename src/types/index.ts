@@ -54,6 +54,7 @@ export interface MailboxAddress extends BaseEntity {
   cloudflareLinked: boolean;
   createdFromIp: string | null;
   accessedAt: Date | null;
+  emailCount?: number;
 }
 
 export const InboundEmailAttachmentSchema = z.object({

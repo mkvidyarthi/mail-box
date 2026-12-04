@@ -9,7 +9,11 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const MailboxAddressService = {
   async list() {
-    return MailboxAddressRepository.findAll(true);
+    const mailboxes = await MailboxAddressRepository.findAll(true);
+    return mailboxes.map((mailbox) => ({
+      ...mailbox,
+      emailCount: (mailbox as any)._count?.emails || 0,
+    }));
   },
 
   async create(
