@@ -7,6 +7,7 @@
 
 import { prisma } from "@/clients/prisma";
 import { getCleanupCutoffDate, CRON_CONFIG } from "@/lib/cron-config";
+import { EmailRepository } from "@/repositories/email.repository";
 
 export interface CleanupResult {
   success: boolean;
@@ -15,6 +16,15 @@ export interface CleanupResult {
   errors: string[];
   dryRun: boolean;
   cutoffDate: Date;
+}
+
+export interface EmailCleanupResult {
+  success: boolean;
+  emailsDeleted: number;
+  errors: string[];
+  dryRun: boolean;
+  cutoffDate: Date;
+  protectedAddresses: string[];
 }
 
 /**
@@ -155,5 +165,100 @@ export async function getInactiveMailboxStats(): Promise<{
     inactiveMailboxes,
     totalEmailsToBeDeleted,
     cutoffDate,
+  };
+}
+
+/**
+ * Main cleanup function to remove old emails based on receivedAt date
+ * @returns Cleanup statistics
+ */
+export async function cleanupOldEmails(): Promise<EmailCleanupResult> {
+  const result: EmailCleanupResult = {
+    success: true,
+    emailsDeleted: 0,
+    errors: [],
+    dryRun: CRON_CONFIG.mailboxCleanup.dryRun,
+    cutoffDate: getCleanupCutoffDate(),
+    protectedAddresses: CRON_CONFIG.mailboxCleanup.protectedEmails,
+  };
+
+  try {
+    console.log(`Starting old email cleanup...`);
+    console.log(`Cutoff date: ${result.cutoffDate.toISOString()}`);
+    console.log(`Dry run mode: ${result.dryRun}`);
+    console.log(`Protected addresses: ${result.protectedAddresses.join(", ")}`);
+
+    if (result.dryRun) {
+      const count = await prisma.email.count({
+        where: {
+          receivedAt: {
+            lt: result.cutoffDate,
+          },
+          mailboxAddress: {
+            address: {
+              notIn: result.protectedAddresses,
+            },
+          },
+        },
+      });
+      console.log(`[DRY RUN] Would delete ${count} emails`);
+      result.emailsDeleted = count;
+    } else {
+      const deleteResult = await EmailRepository.hardDeleteOlderThan(
+        result.cutoffDate,
+        result.protectedAddresses,
+      );
+      result.emailsDeleted = deleteResult.count;
+      console.log(`Deleted ${result.emailsDeleted} emails`);
+    }
+
+    console.log(`Email cleanup completed:`);
+    console.log(`- Emails deleted: ${result.emailsDeleted}`);
+    console.log(`- Errors: ${result.errors.length}`);
+
+    return result;
+  } catch (error) {
+    const errorMsg = error instanceof Error ? error.message : "Unknown error";
+    console.error(`Email cleanup failed: ${errorMsg}`);
+    result.success = false;
+    result.errors.push(`Email cleanup failed: ${errorMsg}`);
+    return result;
+  }
+}
+
+/**
+ * Get statistics about old emails without deleting them
+ * @returns Statistics about old emails
+ */
+export async function getOldEmailStats(): Promise<{
+  totalEmails: number;
+  oldEmails: number;
+  cutoffDate: Date;
+  protectedAddresses: string[];
+}> {
+  const cutoffDate = getCleanupCutoffDate();
+  const protectedAddresses = CRON_CONFIG.mailboxCleanup.protectedEmails;
+
+  const [totalEmails, oldEmails] = await Promise.all([
+    prisma.email.count(),
+    prisma.email.count({
+      where: {
+        receivedAt: {
+          lt: cutoffDate,
+        },
+        mailboxAddress: {
+          address: {
+            notIn: protectedAddresses,
+          },
+        },
+      },
+    }),
+  ]);
+
+  return {
+    totalEmails,
+    oldEmails,
+    cutoffDate,
+    protectedAddresses,
   };
 }

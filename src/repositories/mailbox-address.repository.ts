@@ -19,16 +19,32 @@ export const MailboxAddressRepository = {
   },
 
   async findAll(includeInactive = true) {
-    return prisma.mailboxAddress.findMany({
+    const mailboxes = await prisma.mailboxAddress.findMany({
       where: includeInactive ? {} : { isActive: true },
-      orderBy: { createdAt: "asc" },
       include: {
         _count: {
           select: {
             emails: true,
           },
         },
+        emails: {
+          select: {
+            receivedAt: true,
+          },
+          orderBy: {
+            receivedAt: "desc",
+          },
+          take: 1,
+        },
       },
+    });
+
+    // Sort by most recent email receivedAt (descending)
+    // Mailboxes with no emails go to the bottom
+    return mailboxes.sort((a, b) => {
+      const aLatest = a.emails[0]?.receivedAt ? new Date(a.emails[0].receivedAt).getTime() : 0;
+      const bLatest = b.emails[0]?.receivedAt ? new Date(b.emails[0].receivedAt).getTime() : 0;
+      return bLatest - aLatest;
     });
   },
 

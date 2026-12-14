@@ -55,6 +55,7 @@ export interface MailboxAddress extends BaseEntity {
   createdFromIp: string | null;
   accessedAt: Date | null;
   emailCount?: number;
+  latestEmailReceivedAt?: Date | null;
 }
 
 export const InboundEmailAttachmentSchema = z.object({

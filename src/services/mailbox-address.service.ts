@@ -13,6 +13,7 @@ export const MailboxAddressService = {
     return mailboxes.map((mailbox) => ({
       ...mailbox,
       emailCount: (mailbox as any)._count?.emails || 0,
+      latestEmailReceivedAt: (mailbox as any).emails?.[0]?.receivedAt || null,
     }));
   },
 

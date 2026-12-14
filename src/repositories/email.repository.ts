@@ -322,4 +322,23 @@ export const EmailRepository = {
   async hardDelete(emailId: string) {
     return prisma.email.delete({ where: { id: emailId } });
   },
+
+  async hardDeleteOlderThan(cutoffDate: Date, protectedAddresses?: string[]) {
+    const where: Prisma.EmailWhereInput = {
+      receivedAt: {
+        lt: cutoffDate,
+      },
+    };
+
+    if (protectedAddresses && protectedAddresses.length > 0) {
+      where.mailboxAddress = {
+        address: {
+          notIn: protectedAddresses,
+        },
+      };
+    }
+
+    const result = await prisma.email.deleteMany({ where });
+    return result;
+  },
 };

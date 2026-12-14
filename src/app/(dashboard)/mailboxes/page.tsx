@@ -32,7 +32,7 @@ export default function MailboxesPage() {
   const _isAdmin = userRole === "ADMIN";
 
   // Fetch Mailboxes
-  const { data, isLoading, error: queryError } = useMailboxAddressesQuery();
+  const { data, isLoading, error: queryError, refetch } = useMailboxAddressesQuery();
   const mailboxes = data?.mailboxes || [];
 
   // Mutations
@@ -50,6 +50,10 @@ export default function MailboxesPage() {
   const [isActiveInput, setIsActiveInput] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Cleanup States
+  const [cleanupHours, setCleanupHours] = useState("48");
+  const [isCleaningUp, setIsCleaningUp] = useState(false);
 
   // Sync input values when selectedMailbox changes (e.g. for Edit)
   useEffect(() => {
@@ -150,6 +154,35 @@ export default function MailboxesPage() {
     }
   };
 
+  const handleCleanupEmails = async () => {
+    const hours = parseInt(cleanupHours, 10);
+    if (isNaN(hours) || hours <= 0) {
+      addToast("Please enter a valid number of hours", "error");
+      return;
+    }
+
+    const confirmMessage = `This will permanently delete all emails older than ${hours} hours. This action cannot be undone. Are you sure?`;
+    if (!window.confirm(confirmMessage)) return;
+
+    setIsCleaningUp(true);
+    try {
+      const res = await fetch("/api/admin/cleanup-emails", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hours }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Cleanup failed");
+
+      addToast(`Deleted ${data.data.emailsDeleted} emails older than ${hours} hours`, "success");
+      refetch();
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "Failed to cleanup emails", "error");
+    } finally {
+      setIsCleaningUp(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="h-full flex items-center justify-center bg-background text-text-secondary text-sm">
@@ -175,15 +208,46 @@ export default function MailboxesPage() {
               Go Back to Disposable Mailbox
             </button>
           </div>
-          {!isMember && (
+          <div className="flex items-center gap-2">
             <Button
-              onClick={handleOpenAdd}
-              className="h-9 px-4 rounded-md font-semibold text-[13px] w-fit flex items-center gap-1.5"
+              onClick={() => refetch()}
+              variant="ghost"
+              className="h-9 px-3 rounded-md font-medium text-[13px] w-fit flex items-center gap-1.5"
+              title="Refresh"
             >
-              <Icons.Add className="w-4 h-4" />
-              <span>{t("addMailbox")}</span>
+              <Icons.Refresh className="w-4 h-4" />
             </Button>
-          )}
+            {!isMember && (
+              <>
+                <div className="flex items-center gap-2 border border-border rounded-md px-2 py-1">
+                  <input
+                    type="number"
+                    value={cleanupHours}
+                    onChange={(e) => setCleanupHours(e.target.value)}
+                    className="w-16 text-[13px] bg-transparent border-none outline-none text-text-primary"
+                    placeholder="48"
+                    min="1"
+                  />
+                  <span className="text-[12px] text-text-secondary">hours</span>
+                  <Button
+                    onClick={handleCleanupEmails}
+                    disabled={isCleaningUp}
+                    variant="ghost"
+                    className="h-7 px-2 rounded-md text-[12px] font-medium text-destructive hover:text-destructive hover:bg-destructive/10"
+                  >
+                    {isCleaningUp ? "Cleaning..." : "Cleanup Emails"}
+                  </Button>
+                </div>
+                <Button
+                  onClick={handleOpenAdd}
+                  className="h-9 px-4 rounded-md font-semibold text-[13px] w-fit flex items-center gap-1.5"
+                >
+                  <Icons.Add className="w-4 h-4" />
+                  <span>{t("addMailbox")}</span>
+                </Button>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Read-Only Warning Banner */}
@@ -221,7 +285,7 @@ export default function MailboxesPage() {
                     <th className="px-6 py-3">{t("displayName")}</th>
                     <th className="px-6 py-3">{t("emailAddress")}</th>
                     <th className="px-6 py-3 w-[120px]">{t("status")}</th>
-                    <th className="px-6 py-3 w-[150px]">{t("created")}</th>
+                    <th className="px-6 py-3 w-[150px]">Last Email</th>
                     {!isMember && (
                       <th className="px-6 py-3 w-[120px] text-right">
                         {t("actions")}
@@ -271,11 +335,13 @@ export default function MailboxesPage() {
                         )}
                       </td>
                       <td className="px-6 py-4 text-text-secondary">
-                        {new Date(mailbox.createdAt).toLocaleDateString([], {
-                          year: "numeric",
-                          month: "short",
-                          day: "numeric",
-                        })}
+                        {mailbox.latestEmailReceivedAt
+                          ? new Date(mailbox.latestEmailReceivedAt).toLocaleDateString([], {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                            })
+                          : "-"}
                       </td>
                       {!isMember && (
                         <td className="px-6 py-4 text-right">
