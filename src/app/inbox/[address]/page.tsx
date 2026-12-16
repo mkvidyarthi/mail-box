@@ -62,6 +62,7 @@ export default function PublicInboxPage({
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [authCredentials, setAuthCredentials] = useState<{ username: string; password: string } | null>(null);
   const [showAuthDialog, setShowAuthDialog] = useState(false);
+  const [deletingEmailId, setDeletingEmailId] = useState<string | null>(null);
   
   // Unwrap params promise and decode URL-encoded address
   const { address } = use(params);
@@ -124,6 +125,46 @@ export default function PublicInboxPage({
 
   const handleRefresh = () => {
     fetchInbox();
+  };
+
+  const handleDeleteEmail = async (emailId: string) => {
+    const confirmed = window.confirm('Are you sure you want to delete this email? This action cannot be undone.');
+    if (!confirmed) return;
+
+    try {
+      setDeletingEmailId(emailId);
+
+      const headers: HeadersInit = {};
+      if (authCredentials) {
+        const authString = btoa(`${authCredentials.username}:${authCredentials.password}`);
+        headers['Authorization'] = `Basic ${authString}`;
+      }
+
+      const response = await fetch(`/api/public/inbox/${decodedAddress}/${emailId}`, {
+        method: 'DELETE',
+        headers,
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to delete email');
+      }
+
+      const result = await response.json();
+      if (result.success) {
+        // Refresh inbox to update the list
+        await fetchInbox();
+        // Clear selected email if it was the deleted one
+        if (selectedEmail?.id === emailId) {
+          setSelectedEmail(null);
+        }
+      } else {
+        throw new Error(result.error || 'Failed to delete email');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred');
+    } finally {
+      setDeletingEmailId(null);
+    }
   };
 
   if (loading) {
@@ -399,26 +440,42 @@ const groupedEmailEntries = Object.entries(groupedEmails).sort(([, emailsA], [, 
                       emails.map((email) => (
                         <div
                           key={email.id}
-                          className={`border-b border-border hover:bg-surface-hover cursor-pointer p-3 ${
+                          className={`border-b border-border hover:bg-surface-hover p-3 ${
                             selectedEmail?.id === email.id
                               ? "bg-surface-hover"
                               : ""
                           }`}
-                          onClick={() => setSelectedEmail(email)}
                         >
-                          <div className="flex items-start justify-between mb-1">
+                          <div
+                            className="flex items-start justify-between mb-1 cursor-pointer"
+                            onClick={() => setSelectedEmail(email)}
+                          >
                             <p className="text-sm font-medium text-text-primary truncate flex-1">
                               {email.subject}
                             </p>
 
-                            <span className="text-xs text-text-secondary ml-2 flex-shrink-0">
-                              {new Date(
-                                email.receivedAt
-                              ).toLocaleTimeString([], {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </span>
+                            <div className="flex items-center gap-1 ml-2 flex-shrink-0">
+                              <span className="text-xs text-text-secondary">
+                                {new Date(
+                                  email.receivedAt
+                                ).toLocaleTimeString([], {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteEmail(email.id);
+                                }}
+                                title="Delete email"
+                                disabled={deletingEmailId === email.id}
+                              >
+                                <Icons.Trash className="w-3 h-3" />
+                              </Button>
+                            </div>
                           </div>
 
                           <p className="text-xs text-text-secondary truncate">
@@ -441,9 +498,20 @@ const groupedEmailEntries = Object.entries(groupedEmails).sort(([, emailsA], [, 
             {selectedEmail ? (
               <div className="flex flex-col h-full min-w-0">
                 <div className="p-4 border-b border-border shrink-0">
-                  <h2 className="text-lg font-semibold text-text-primary mb-2">
-                    {selectedEmail.subject}
-                  </h2>
+                  <div className="flex items-start justify-between mb-2">
+                    <h2 className="text-lg font-semibold text-text-primary flex-1">
+                      {selectedEmail.subject}
+                    </h2>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleDeleteEmail(selectedEmail.id)}
+                      title="Delete email"
+                      disabled={deletingEmailId === selectedEmail.id}
+                    >
+                      <Icons.Trash className="w-5 h-5" />
+                    </Button>
+                  </div>
 
                   <div className="text-sm text-text-secondary space-y-1">
                     <p>
@@ -510,12 +578,21 @@ const groupedEmailEntries = Object.entries(groupedEmails).sort(([, emailsA], [, 
                 {/* Mobile Preview Header */}
                 <div className="p-4 border-b border-border shrink-0">
                   <div className="flex items-start gap-3">
-
-
                     <div className="min-w-0 flex-1">
-                      <h2 className="text-lg font-semibold text-text-primary mb-2">
-                        {selectedEmail.subject}
-                      </h2>
+                      <div className="flex items-start justify-between mb-2">
+                        <h2 className="text-lg font-semibold text-text-primary flex-1">
+                          {selectedEmail.subject}
+                        </h2>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleDeleteEmail(selectedEmail.id)}
+                          title="Delete email"
+                          disabled={deletingEmailId === selectedEmail.id}
+                        >
+                          <Icons.Trash className="w-5 h-5" />
+                        </Button>
+                      </div>
 
                       <div className="text-sm text-text-secondary space-y-1">
                         <p className="truncate">
@@ -637,29 +714,45 @@ const groupedEmailEntries = Object.entries(groupedEmails).sort(([, emailsA], [, 
                         emails.map((email) => (
                           <div
                             key={email.id}
-                            className={`border-b border-border hover:bg-surface-hover cursor-pointer p-4 ${
+                            className={`border-b border-border hover:bg-surface-hover p-4 ${
                               selectedEmail?.id === email.id
                                 ? "bg-surface-hover"
                                 : ""
                             }`}
-                            onClick={() => {
-                              setSelectedEmail(email);
-                              setIsMobileDrawerOpen(false);
-                            }}
                           >
-                            <div className="flex items-start justify-between mb-1">
+                            <div
+                              className="flex items-start justify-between mb-1 cursor-pointer"
+                              onClick={() => {
+                                setSelectedEmail(email);
+                                setIsMobileDrawerOpen(false);
+                              }}
+                            >
                               <p className="text-sm font-medium text-text-primary truncate flex-1">
                                 {email.subject}
                               </p>
 
-                              <span className="text-xs text-text-secondary ml-2 flex-shrink-0">
-                                {new Date(
-                                  email.receivedAt
-                                ).toLocaleTimeString([], {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
-                              </span>
+                              <div className="flex items-center gap-1 ml-2 flex-shrink-0">
+                                <span className="text-xs text-text-secondary">
+                                  {new Date(
+                                    email.receivedAt
+                                  ).toLocaleTimeString([], {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}
+                                </span>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteEmail(email.id);
+                                  }}
+                                  title="Delete email"
+                                  disabled={deletingEmailId === email.id}
+                                >
+                                  <Icons.Trash className="w-3 h-3" />
+                                </Button>
+                              </div>
                             </div>
 
                             <p className="text-xs text-text-secondary truncate">
