@@ -8,6 +8,7 @@ import { inboundEventKey, stableMessageId } from "@/lib/webhook-replay";
 import { EmailRepository } from "@/repositories/email.repository";
 import { MailboxAddressRepository } from "@/repositories/mailbox-address.repository";
 import { UserRepository } from "@/repositories/user.repository";
+import { PublicMailboxService } from "@/services/public-mailbox.service";
 import type { EmailThread, EmailWithState } from "@/types";
 import { InboundEmailSchema } from "@/types";
 
@@ -130,6 +131,22 @@ export const EmailService = {
         true,
       );
       if (mailboxAddress) break;
+    }
+
+    // Auto-create mailbox if not found
+    if (!mailboxAddress) {
+      for (const recipient of to) {
+        try {
+          mailboxAddress = await PublicMailboxService.autoCreateMailboxFromEmail(
+            recipient.address,
+          );
+          if (mailboxAddress) break;
+        } catch (error) {
+          // Skip this recipient if auto-creation fails (e.g., reserved address)
+          // Continue to next recipient
+          continue;
+        }
+      }
     }
 
     if (!mailboxAddress) {

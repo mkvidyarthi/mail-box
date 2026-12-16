@@ -7,6 +7,7 @@ import {
 } from "@/lib/basic-auth";
 import { extractClientIP, inboxAccessLimiter } from "@/lib/rate-limiter";
 import { validateUsernameOrEmail } from "@/lib/abuse-protection";
+import { DEFAULT_DOMAIN } from "@/lib/constants";
 import { EmailRepository } from "@/repositories/email.repository";
 import { PublicMailboxService } from "@/services/public-mailbox.service";
 import { toEmailWithState } from "@/services/email.service";
@@ -22,7 +23,7 @@ export async function GET(
     const { address } = await params;
 
     // Normalize the address (handle both full emails and usernames)
-    const validation = validateUsernameOrEmail(address, "scems.in");
+    const validation = validateUsernameOrEmail(address, DEFAULT_DOMAIN);
     if (!validation.valid) {
       return apiError(validation.error || "Invalid address", 400);
     }
